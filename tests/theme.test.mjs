@@ -46,3 +46,15 @@ test('the theme pick sticks without cookies (the privacy page promises none)', (
   const home = readFileSync(join(DIST, 'index.html'), 'utf8');
   assert.match(home, /localStorage\.setItem\('theme'/, 'the toggle does not remember the pick');
 });
+
+test('the footer logo loads eagerly, so Chrome has no lazy-image warning', () => {
+  for (const f of pages) {
+    const html = readFileSync(join(DIST, f), 'utf8');
+    const footer = html.slice(html.lastIndexOf('<footer'));
+    for (const [img] of footer.matchAll(/<img\b[^>]*>/g)) {
+      assert.doesNotMatch(img, /loading="lazy"/, `${f}: footer image is lazy-loaded`);
+      assert.match(img, /width="\d+"/, `${f}: footer image has no width`);
+      assert.match(img, /height="\d+"/, `${f}: footer image has no height`);
+    }
+  }
+});
