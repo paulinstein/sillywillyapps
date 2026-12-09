@@ -28,32 +28,6 @@ const current = Astro.url.pathname;
   </div>
 </header>
 
-<script is:inline>
-  // Light/dark toggle: follows the system until the visitor picks a theme,
-  // then remembers the pick on this device.
-  (function () {
-    var root = document.documentElement;
-    var media = window.matchMedia('(prefers-color-scheme: dark)');
-    var button = document.querySelector('.theme-toggle');
-    if (!button) return;
-    function current() {
-      return root.getAttribute('data-theme') || (media.matches ? 'dark' : 'light');
-    }
-    function label() {
-      var next = current() === 'dark' ? 'light' : 'dark';
-      button.setAttribute('aria-label', 'Switch to ' + next + ' mode');
-      button.setAttribute('title', 'Switch to ' + next + ' mode');
-    }
-    label();
-    button.addEventListener('click', function () {
-      var next = current() === 'dark' ? 'light' : 'dark';
-      root.setAttribute('data-theme', next);
-      try { localStorage.setItem('theme', next); } catch (e) {}
-      label();
-    });
-    media.addEventListener('change', label);
-  })();
-</script>
 
 <style>
   .site-header {
