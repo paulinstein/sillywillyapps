@@ -15,6 +15,20 @@ test('Dog Stories links to the App Store and says Google Play is coming', () => 
   assert.doesNotMatch(apps, /play\.google\.com/);
 });
 
+test('Wordy Gerdy and Fact Rally link to the App Store everywhere', () => {
+  const wg = 'href="https://apps.apple.com/app/wordy-gerdy/id6839054200"';
+  const fr = 'href="https://apps.apple.com/app/fact-rally/id6839054383"';
+  const apps = readPage('apps/');
+  assert.ok(apps.includes(wg) && apps.includes(fr), 'apps page cards');
+  assert.ok(readPage('wordy-gerdy/').includes(wg), 'Wordy Gerdy page');
+  assert.ok(readPage('fact-rally/').includes(fr), 'Fact Rally page');
+  for (const p of ['wordy-gerdy/', 'fact-rally/']) {
+    const html = readPage(p);
+    assert.match(html, /Coming soon to Google Play/, p);
+    assert.doesNotMatch(html, /Coming soon to the App Store/, p);
+  }
+});
+
 test('home has promise and tagline', () => {
   const home = readPage('/');
   assert.match(home, /No ads\. Just fun things I like making\./);

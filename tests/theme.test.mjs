@@ -28,7 +28,15 @@ test('a saved theme is applied in the head, before the page draws', () => {
   for (const f of pages) {
     const html = readFileSync(join(DIST, f), 'utf8');
     const head = html.slice(0, html.indexOf('</head>'));
-    assert.match(head, /localStorage\.getItem\('theme'\)/, `${f} does not restore the saved theme early`);
+    assert.match(head, /<script src="\/theme\.js"><\/script>/, `${f} does not load the shared theme script in its head`);
+  }
+  assert.match(readFileSync(join(DIST, 'theme.js'), 'utf8'), /localStorage\.getItem\('theme'\)/);
+});
+
+test('the theme code lives in one shared file, not copied into each page', () => {
+  for (const f of pages) {
+    const html = readFileSync(join(DIST, f), 'utf8');
+    assert.doesNotMatch(html, /localStorage/, `${f} still has its own copy of the theme code`);
   }
 });
 
@@ -43,8 +51,8 @@ test('the theme pick sticks without cookies (the privacy page promises none)', (
   for (const f of allFiles().filter((p) => /\.(html|js)$/.test(p))) {
     assert.doesNotMatch(readFileSync(join(DIST, f), 'utf8'), /document\.cookie/, `${f} uses a cookie`);
   }
-  const home = readFileSync(join(DIST, 'index.html'), 'utf8');
-  assert.match(home, /localStorage\.setItem\('theme'/, 'the toggle does not remember the pick');
+  const js = readFileSync(join(DIST, 'theme.js'), 'utf8');
+  assert.match(js, /localStorage\.setItem\('theme'/, 'the toggle does not remember the pick');
 });
 
 test('the footer logo loads eagerly, so Chrome has no lazy-image warning', () => {

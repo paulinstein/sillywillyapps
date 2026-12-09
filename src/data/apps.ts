@@ -20,12 +20,14 @@ export const apps: App[] = [
     pitch: 'Sight word flashcards for grades 1 to 5. Read it, hear it, find it, and earn stars.',
     icon: wordyGerdyIcon,
     website: '/wordy-gerdy/',
+    appStore: 'https://apps.apple.com/app/wordy-gerdy/id6839054200',
   },
   {
     name: 'Fact Rally',
     pitch: 'A math facts race for grades 1 to 5. Answer fast, pass the cars, win the race.',
     icon: factRallyIcon,
     website: '/fact-rally/',
+    appStore: 'https://apps.apple.com/app/fact-rally/id6839054383',
   },
   {
     name: 'Dog Stories',
