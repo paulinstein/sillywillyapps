@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { readPage } from './helpers.mjs';
 
 test('apps page lists dog stories', () => {
@@ -41,6 +42,9 @@ test('home lists only existing posts', () => {
   const section = home.match(/<section[^>]*id="latest"[^>]*>([\s\S]*?)<\/section>/);
   assert.ok(section, 'home has a latest-posts section');
   const items = section[1].match(/<li[\s>]/g) ?? [];
-  assert.equal(items.length, 1, 'one published post at launch');
+  const published = readdirSync(new URL('../src/content/blog/', import.meta.url))
+    .filter((f) => f.endsWith('.md'))
+    .filter((f) => !/^draft:\s*true\s*$/m.test(readFileSync(new URL(`../src/content/blog/${f}`, import.meta.url), 'utf8')));
+  assert.equal(items.length, Math.min(published.length, 3), 'one item per published post');
   assert.doesNotMatch(section[1], /draft-check/i);
 });
