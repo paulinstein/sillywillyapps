@@ -14,11 +14,12 @@ const hasStores = Boolean(app.appStore || app.googlePlay);
     <h3>{app.name}</h3>
     <p>{app.pitch}</p>
     <p class="links">
-      <a class="button" href={app.website}>Visit {app.name}</a>
+      <a class="button" href={app.website}>{app.inBrowser ? 'Open' : 'Visit'} {app.name}</a>
       {app.appStore && <a class="button ghost" href={app.appStore}>App Store</a>}
       {app.googlePlay && <a class="button ghost" href={app.googlePlay}>Google Play</a>}
     </p>
-    {!hasStores && <p class="soon muted">Coming soon to the App Store and Google Play</p>}
+    {app.inBrowser && <p class="soon muted">Free, and works in your browser</p>}
+    {!hasStores && !app.inBrowser && <p class="soon muted">Coming soon to the App Store and Google Play</p>}
     {app.appStore && !app.googlePlay && <p class="soon muted">Coming soon to Google Play</p>}
   </div>
 </article>

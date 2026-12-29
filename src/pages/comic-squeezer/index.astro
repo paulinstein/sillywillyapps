@@ -1,0 +1,107 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../../layouts/Base.astro';
+import icon from '../../assets/apps/comic-squeezer.png';
+---
+<Base title="Comic Squeezer" description="Make CBR, CBZ and PDF comics much smaller, right in your browser. No uploads, no ads, no accounts.">
+  <header class="hero">
+    <Image src={icon} alt="" width={96} densities={[1, 2]} class="icon" loading="eager" />
+    <div>
+      <h1>Comic Squeezer</h1>
+      <p class="lede">Makes CBR, CBZ and PDF comics smaller, so more of them fit on your tablet. Your comics never leave your computer.</p>
+    </div>
+  </header>
+
+  <section id="squeezer" class="card">
+    <div id="shelf" aria-hidden="true">
+      {[[5, .95], [3, .8], [7, .9], [2, .7], [4, .86], [6, .62], [3, .5], [5, .42], [2, .34], [7, .3], [4, .24], [3, .2], [6, .17]].map(([w, h]) => <i style={`flex-grow:${w};--h:${h}`} />)}
+    </div>
+    <p id="sum" aria-live="polite"></p>
+    <p id="sub"></p>
+    <div class="bar">
+      <button id="pickdir" type="button" class="main" hidden>Choose a comics folder</button>
+      <button id="pickbtn" type="button">Choose files</button>
+      <input id="files" type="file" multiple accept=".cbr,.cbz,.pdf,image/*" hidden aria-label="Comics or pictures" />
+      <label>Quality
+        <select id="quality">
+          <option value="screen" selected>For reading on screen</option>
+          <option value="small">Smallest</option>
+          <option value="full">Full size pages</option>
+        </select>
+      </label>
+      <button id="go" type="button" class="main" hidden>Convert</button>
+    </div>
+    <p id="msg" role="status"></p>
+    <ul id="list"></ul>
+    <div hidden>
+      <!-- Used only by the desktop version, which shares this page's code. -->
+      <input id="path" aria-label="Comics folder" /><button id="choose" type="button">Choose folder</button><button id="scan" type="button">Look for comics</button>
+      <button id="show" type="button">Show</button><button id="trash" type="button">Trash</button><button id="install" type="button">Install</button>
+      <div id="ask"><p id="asktext"></p><button id="yes" type="button">Yes</button><button id="no" type="button">No</button></div>
+    </div>
+  </section>
+  <noscript><p>Comic Squeezer does its work with JavaScript, so it needs JavaScript turned on.</p></noscript>
+
+  <h2>How it works</h2>
+  <ul>
+    <li><strong>Pick a whole folder</strong> in Chrome or Edge on a computer. Your browser asks first, then the smaller copies are saved in a new folder called WebP inside it. Your originals aren't changed.</li>
+    <li><strong>Or pick files</strong> in Chrome, Edge or Firefox, and save each one when it's done. Loose pictures become one comic.</li>
+    <li><strong>You get CBZ files</strong> with WebP pages. Most comic readers open them, but try one in yours before you delete any originals.</li>
+    <li><strong>How much smaller?</strong> Big, recent scans usually shrink by about 80%. Older, smaller scans might shrink by only 20 to 50%.</li>
+    <li><strong>Run it again any time.</strong> Comics it already squeezed are skipped.</li>
+    <li><strong>No ads, no accounts, no uploads.</strong> See the <a href="/comic-squeezer/privacy/">privacy policy</a>.</li>
+  </ul>
+  <p>Safari can't make WebP pictures yet, so this page won't convert there.</p>
+
+  <h2>Good to know</h2>
+  <p>Squeezing drops some fine detail. It looks good on a screen, but keep your originals if you want to print them. PDFs that are mostly text can come out bigger. Very big files need a computer with plenty of memory.</p>
+
+  <h2>Credits</h2>
+  <p>Comic Squeezer uses node-unrar-js, fflate and pdf.js. Their licenses: <a href="/comic-squeezer/licenses/node-unrar-js.txt">node-unrar-js</a>, <a href="/comic-squeezer/licenses/fflate.txt">fflate</a>, <a href="/comic-squeezer/licenses/pdf.js.txt">pdf.js</a>.</p>
+
+  <h2>Help</h2>
+  <p>Questions, ideas or something not working? Email <a href="mailto:support@sillywillyapps.com">support@sillywillyapps.com</a>.</p>
+
+  <script is:inline src="/comic-squeezer/folder-access.js"></script>
+  <script is:inline src="/comic-squeezer/app.js"></script>
+</Base>
+
+<style>
+  .hero { display: flex; gap: 20px; align-items: flex-start; margin-bottom: 24px; }
+  .icon { border-radius: 22px; flex: none; width: 96px; height: 96px; }
+  h1 { margin: 0 0 6px; }
+  .lede { font-size: 1.15rem; margin: 0; }
+  @media (max-width: 420px) { .hero { flex-direction: column; } }
+</style>
+
+<style is:global>
+  /* The list and the shelf are drawn by app.js, so these rules can't be scoped. */
+  #squeezer [hidden] { display: none !important; }
+  #squeezer p { margin: 0; }
+  #shelf { display: flex; align-items: flex-end; gap: 2px; height: 170px; border-bottom: 6px solid var(--text); }
+  #shelf i { flex: 1 1 0; min-width: 1px; height: calc(var(--h, 1) * 100%); background: var(--muted); transition: height 0.5s; }
+  #shelf .done, #shelf .had, #shelf .webp, .empty #shelf i:nth-child(3n) { background: var(--coral); }
+  .empty #shelf i:nth-child(3n + 1) { background: var(--yellow); }
+  #shelf .fail { background: var(--line); }
+  #shelf .busy { background: linear-gradient(to top, var(--yellow) calc(var(--p) * 100%), var(--muted) 0); }
+  #squeezer #sum { font: 700 28px/1.2 var(--serif); margin-top: 14px; }
+  .empty #sum, .empty #sub, .empty #list { display: none; }
+  #squeezer .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 18px; }
+  #squeezer label { display: grid; gap: 2px; font-size: 14px; font-weight: 600; }
+  #squeezer button, #squeezer select { font: 600 16px var(--sans); min-height: 44px; padding: 6px 16px; border: 2px solid var(--navy); border-radius: 10px; background: var(--cream); color: var(--navy); color-scheme: light; }
+  #squeezer button { cursor: pointer; box-shadow: 3px 3px 0 var(--navy); }
+  #squeezer button:hover:enabled { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--navy); }
+  #squeezer button.main { background: var(--yellow); }
+  #squeezer :disabled { opacity: 0.55; cursor: default; }
+  #squeezer :focus-visible { outline: 3px solid var(--coral); outline-offset: 2px; }
+  #squeezer #msg { margin-top: 14px; font-weight: 600; }
+  #squeezer #msg:empty { margin: 0; }
+  #list { list-style: none; margin: 14px 0 0; padding: 0; }
+  #list li { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  #list li > div { flex: 1 1 260px; min-width: 0; }
+  #list b { display: block; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+  #list .note { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+  #list .busy .note, #list .fail .note { color: var(--text); font-weight: 600; }
+  #list .size { font-size: 14px; font-variant-numeric: tabular-nums; }
+  @media (prefers-reduced-motion: reduce) { #shelf i { transition: none; } }
+</style>

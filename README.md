@@ -32,6 +32,10 @@ Please keep `2026-11-13-draft-check.md`. It's a hidden post the tests use to pro
 
 Add an entry to `src/data/apps.ts` and put its icon in `src/assets/apps/`. Leave out `appStore` / `googlePlay` until the app is live, and the card will say "Coming soon".
 
+If the app runs on this site, set `inBrowser: true` and the card will say so.
+
+Comic Squeezer's code lives in its own repo, `paulinstein/comic-squeezer`. After changing it there, copy its `.js` files into `public/comic-squeezer/`. The page around it is `src/pages/comic-squeezer/index.astro`.
+
 ## Preview and test
 
 ```bash

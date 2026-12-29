@@ -41,3 +41,20 @@ test('no double-escaped text', () => {
     assert.doesNotMatch(readPage(page), /&amp;amp;/, `${page} has double-escaped "&"`);
   }
 });
+
+test('Comic Squeezer pages', () => {
+  const page = readPage('comic-squeezer/');
+  assert.match(page, /support@sillywillyapps\.com/);
+  assert.match(readPage('comic-squeezer/privacy/'), /never leave your computer/);
+  assert.match(readPage('privacy/'), /href="\/comic-squeezer\/privacy\/"/);
+  const apps = readPage('apps/');
+  assert.match(apps, /href="\/comic-squeezer\/"/);
+  assert.match(apps, /works in your browser/);
+  for (const f of ['app', 'worker', 'folder-access', 'archive-lib', 'pdf', 'pdf.worker']) {
+    assert.ok(exists(`comic-squeezer/${f}.js`), `${f}.js missing`);
+  }
+  // app.js looks these up by id, so the page has to have every one of them.
+  const ids = new Set([...readPage('comic-squeezer/app.js').matchAll(/\$\('([a-z]+)'\)/g)].map((m) => m[1]));
+  ids.delete('hint'); // optional
+  for (const id of ids) assert.match(page, new RegExp(`id="${id}"`), `#${id} missing`);
+});
