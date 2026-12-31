@@ -9,14 +9,18 @@ const base = p => p.slice(p.lastIndexOf('/') + 1);
 const size = n => n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
 const store = { get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} } };
 
-let noWebp = false, desk = null, books = [], root = '', running = false, stop = false;
+// iPhones, iPads (which call themselves Macs) and Android phones have little memory to spare.
+const phone = /iPhone|iPad|Android/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+// A canvas above this many pixels comes out blank on an iPhone.
+const MAXAREA = phone ? 1 << 24 : Infinity;
+let noWebp = false, blocked = false, desk = null, books = [], root = '', running = false, stop = false;
 
 /* ---- workers ---- */
 const pool = [], idle = [], wait = [];
 let seq = 0;
 const calls = new Map();
 function hire() {
-  const n = Math.max(2, Math.min(6, (navigator.hardwareConcurrency || 4) - 1));
+  const n = phone ? 2 : Math.max(2, Math.min(6, (navigator.hardwareConcurrency || 4) - 1));
   while (pool.length < n) {
     const w = new Worker('worker.js');
     w.onmessage = e => {
@@ -136,13 +140,21 @@ async function fromPdf(b, buf, [quality, maxH]) {
   try {
     for (let i = 1; i <= doc.numPages; i++) {
       if (stop) throw new Error('Stopped');
-      const p = await doc.getPage(i), v1 = p.getViewport({ scale: 1 }), v = p.getViewport({ scale: (maxH || 3000) / v1.height });
+      const p = await doc.getPage(i), v1 = p.getViewport({ scale: 1 }), v = p.getViewport({ scale: Math.min((maxH || 3000) / v1.height, Math.sqrt(MAXAREA / (v1.width * v1.height)) * .999) });
       const c = document.createElement('canvas'); c.width = Math.round(v.width); c.height = Math.round(v.height);
-      await p.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
-      const blob = await new Promise(r => c.toBlob(r, 'image/webp', quality / 100));
-      if (!blob || blob.type !== 'image/webp') throw new Error('This browser cannot make WebP images. Use the desktop app or Chrome.');
-      c.width = 0; p.cleanup();
-      out.push({ name: `page_${String(i).padStart(4, '0')}.webp`, data: await blob.arrayBuffer() });
+      const g = c.getContext('2d');
+      await p.render({ canvasContext: g, viewport: v }).promise;
+      let data;
+      if (noWebp) {
+        const image = g.getImageData(0, 0, c.width, c.height);
+        ({ data } = await work('encode', { image, quality }, [image.data.buffer]));
+      } else {
+        const blob = await new Promise(r => c.toBlob(r, 'image/webp', quality / 100));
+        if (!blob || blob.type !== 'image/webp') throw new Error('A page could not be compressed');
+        data = await blob.arrayBuffer();
+      }
+      c.width = c.height = 0; p.cleanup();
+      out.push({ name: `page_${String(i).padStart(4, '0')}.webp`, data });
       b.part = i / doc.numPages; tick(b);
     }
   } finally { doc.destroy() }
@@ -165,7 +177,7 @@ async function convert(b, preset) {
     for (const f of imgs) { const s = f.name.replace(/\.[^.]+$/, '').toLowerCase(); stems[s] = (stems[s] || 0) + 1 }
     let done = 0;
     await Promise.all(imgs.map(async f => {
-      const r = await work('page', { name: f.name, data: f.data, quality: preset[0], maxH: preset[1] }, [f.data]);
+      const r = await work('page', { name: f.name, data: f.data, quality: preset[0], maxH: preset[1], maxArea: MAXAREA }, [f.data]);
       f.data = r.data;
       if (r.why === 'unreadable') b.odd = (b.odd || 0) + 1;
       if (r.ext) { const s = f.name.replace(/\.[^.]+$/, ''); f.name = (stems[s.toLowerCase()] > 1 ? f.name : s) + r.ext }
@@ -175,7 +187,7 @@ async function convert(b, preset) {
   b.pages = b.kind === 'pdf' ? files.length : imgs.length; b.bad = bad;
   const out = (await work('pack', { files }, files.map(f => f.data))).data;
   b.now = out.byteLength;
-  if (desk) await writeBig(root + '/' + OUT + '/' + b.out, out); else b.blob = new Blob([out]);
+  if (desk) await writeBig(root + '/' + OUT + '/' + b.out, out); else b.blob = new Blob([out], { type: 'application/octet-stream' });
 }
 async function run() {
   if (running) { stop = true; $('go').textContent = 'Stopping…'; $('go').disabled = true; return }
@@ -230,7 +242,7 @@ function draw() {
   $('go').className = running ? '' : 'main';
   $('show').hidden = !desk?.shell || running || !books.some(b => b.state === 'done' || b.state === 'had');
   $('trash').hidden = !desk?.shell || running || !safe().length; $('ask').hidden = true;
-  if (noWebp) return;
+  if (blocked) return;
   for (const id of ['choose', 'scan', 'path', 'quality', 'pickbtn', 'pickdir']) $(id).disabled = running;
 }
 async function save(b) {
@@ -293,11 +305,15 @@ $('pickdir').onclick = async () => {
   catch (e) { if (e.name !== 'AbortError') say('Could not open that folder: ' + e.message) }
 };
 $('pickdir').hidden = !!window.claude || !self.showDirectoryPicker;
-if (!window.claude && $('hint')) $('hint').hidden = true;
+if ((!window.claude || phone) && $('hint')) $('hint').hidden = true;
 {
-  // Safari can show WebP but can't make it.
+  // Safari can show WebP but can't make it, so the workers use webp-lib.js there.
   const c = document.createElement('canvas'); c.width = c.height = 1;
-  if (!c.toDataURL('image/webp').startsWith('data:image/webp')) { noWebp = true; say('This browser can’t make WebP images. Please open this page in Chrome, Edge or Firefox.'); $('pickbtn').disabled = $('pickdir').disabled = true }
+  if (!c.toDataURL('image/webp').startsWith('data:image/webp')) noWebp = true;
+  let ok = false; try { ok = !!new OffscreenCanvas(1, 1).getContext('2d') } catch {}
+  if (!ok) { blocked = true; say('This browser is too old for Comic Squeezer. On an iPhone or iPad, update to iOS 16.4 or later.'); $('pickbtn').disabled = $('pickdir').disabled = true }
+  // The iPhone file picker can gray out CBR and CBZ files when a list of types is given.
+  if (phone) $('files').removeAttribute('accept');
 }
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); if (!desk?.shell && !running) pick(e.dataTransfer.files) });

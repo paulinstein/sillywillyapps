@@ -43,7 +43,22 @@ async function open(buf) {
   return { files: keep, bad: bad.filter(n => !JUNK.test(n)) };
 }
 
-async function page({ name, data, quality, maxH }) {
+// Safari shows WebP but can't make it, so there a bundled encoder does the work.
+let native;
+async function toWebp(c, g, quality) {
+  if (native === undefined) {
+    const t = new OffscreenCanvas(1, 1); t.getContext('2d'); // without a context, exporting always fails
+    native = (await t.convertToBlob({ type: 'image/webp' })).type === 'image/webp';
+  }
+  if (native) return (await c.convertToBlob({ type: 'image/webp', quality: quality / 100 })).arrayBuffer();
+  return encode({ image: g.getImageData(0, 0, c.width, c.height), quality });
+}
+function encode({ image, quality }) {
+  if (!self.Webp) importScripts('webp-lib.js');
+  return Webp.encode(image, quality);
+}
+
+async function page({ name, data, quality, maxH, maxArea }) {
   if (/\.gif$/i.test(name)) return { data, ext: null, why: 'gif' };
   let bmp;
   try { bmp = await createImageBitmap(new Blob([data])); }
@@ -51,18 +66,18 @@ async function page({ name, data, quality, maxH }) {
   let w = bmp.width, h = bmp.height;
   // Very tall strips are left at full size, because shrinking them would make them unreadable.
   if (maxH && h > maxH && h < 2.5 * w) { w = Math.round(w * maxH / h); h = maxH; }
-  if (w > 16383 || h > 16383) return { data, ext: null, why: 'huge' };
+  if (w > 16383 || h > 16383 || w * h > maxArea) return { data, ext: null, why: 'huge' };
   const c = new OffscreenCanvas(w, h), g = c.getContext('2d');
   g.imageSmoothingQuality = 'high';
   g.drawImage(bmp, 0, 0, w, h);
   bmp.close();
-  const blob = await c.convertToBlob({ type: 'image/webp', quality: quality / 100 });
-  if (blob.type !== 'image/webp') throw new Error('This browser cannot make WebP images. Use the desktop app or Chrome.');
-  if (blob.size >= data.byteLength) return { data, ext: null, why: 'smaller' };
-  const check = await createImageBitmap(blob);
+  const webp = await toWebp(c, g, quality);
+  c.width = c.height = 0; // Safari holds on to canvas memory until told otherwise
+  if (webp.byteLength >= data.byteLength) return { data, ext: null, why: 'smaller' };
+  const check = await createImageBitmap(new Blob([webp], { type: 'image/webp' }));
   if (check.width !== w || check.height !== h) throw new Error('A page did not survive compression: ' + name);
   check.close();
-  return { data: await blob.arrayBuffer(), ext: '.webp', why: 'ok' };
+  return { data: webp, ext: '.webp', why: 'ok' };
 }
 
 function pack({ files }) {
@@ -79,7 +94,7 @@ function pack({ files }) {
 onmessage = async e => {
   const { id, op, arg } = e.data;
   try {
-    const r = await (op === 'open' ? open(arg) : op === 'page' ? page(arg) : pack(arg));
+    const r = await (op === 'open' ? open(arg) : op === 'page' ? page(arg) : op === 'encode' ? encode(arg).then(data => ({ data })) : pack(arg));
     const move = r.files ? r.files.map(f => f.data) : [r.data];
     postMessage({ id, r }, move);
   } catch (x) { postMessage({ id, err: String(x && x.message || x) }); }
