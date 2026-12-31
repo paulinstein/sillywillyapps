@@ -1,7 +1,7 @@
 /* Comic Squeezer: finds comics, sends them to worker.js, saves CBZ files. */
 {
 const $ = id => document.getElementById(id);
-const PRESET = { small: [65, 2048], screen: [75, 2400], full: [85, 0] };
+const PRESET = { small: [65, 2048], screen: [75, 2400], full: [85, 0], grainy: [50, 2400, true] }; // quality, tallest page, soften grain
 const OUT = 'WebP', COMIC = /\.(cbr|cbz|pdf)$/i, IMG = /\.(jpe?g|png|webp|gif|bmp|tiff?)$/i;
 const CHUNK = 8 << 20;
 const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
@@ -135,7 +135,7 @@ function loadPdf() {
     document.head.append(s);
   });
 }
-async function fromPdf(b, buf, [quality, maxH]) {
+async function fromPdf(b, buf, [quality, maxH, soft]) {
   const doc = await (await loadPdf()).getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise, out = [];
   try {
     for (let i = 1; i <= doc.numPages; i++) {
@@ -145,9 +145,9 @@ async function fromPdf(b, buf, [quality, maxH]) {
       const g = c.getContext('2d');
       await p.render({ canvasContext: g, viewport: v }).promise;
       let data;
-      if (noWebp) {
+      if (noWebp || soft) {
         const image = g.getImageData(0, 0, c.width, c.height);
-        ({ data } = await work('encode', { image, quality }, [image.data.buffer]));
+        ({ data } = await work('encode', { image, quality, soft }, [image.data.buffer]));
       } else {
         const blob = await new Promise(r => c.toBlob(r, 'image/webp', quality / 100));
         if (!blob || blob.type !== 'image/webp') throw new Error('A page could not be compressed');
@@ -177,7 +177,7 @@ async function convert(b, preset) {
     for (const f of imgs) { const s = f.name.replace(/\.[^.]+$/, '').toLowerCase(); stems[s] = (stems[s] || 0) + 1 }
     let done = 0;
     await Promise.all(imgs.map(async f => {
-      const r = await work('page', { name: f.name, data: f.data, quality: preset[0], maxH: preset[1], maxArea: MAXAREA }, [f.data]);
+      const r = await work('page', { name: f.name, data: f.data, quality: preset[0], maxH: preset[1], maxArea: MAXAREA, soft: preset[2] }, [f.data]);
       f.data = r.data;
       if (r.why === 'unreadable') b.odd = (b.odd || 0) + 1;
       if (r.ext) { const s = f.name.replace(/\.[^.]+$/, ''); f.name = (stems[s.toLowerCase()] > 1 ? f.name : s) + r.ext }
@@ -197,7 +197,7 @@ async function run() {
     if (stop) break;
     if (isDone(b)) continue;
     Object.assign(b, { state: 'busy', part: 0, err: '', odd: 0 }); draw();
-    try { b.state = await convert(b, preset) || 'done' }
+    try { b.state = await convert(b, preset) || 'done'; b.soft = preset[2] }
     catch (e) { b.state = stop && e.message === 'Stopped' ? '' : 'fail'; b.err = e.message; b.now = 0 }
     draw();
   }
@@ -211,7 +211,7 @@ const note = b => b.state === 'fail' ? 'Not converted: ' + b.err
   : b.state === 'busy' ? Math.round(b.part * 100) + '%'
   : b.state === 'had' ? 'Already converted'
   : b.state === 'webp' ? 'Already WebP, skipped'
-  : b.state === 'done' ? b.pages + ' pages' + (b.bad.length ? `. Original is damaged, ${b.bad.length} item${b.bad.length > 1 ? 's' : ''} missing: ${b.bad.join(', ')}` : '') + (b.odd ? `. ${b.odd} unreadable image${b.odd > 1 ? 's' : ''} kept as is` : '')
+  : b.state === 'done' ? b.pages + ' pages' + (b.now > b.size * .9 ? '. Already compact, so there was little to save' + (b.soft || desk ? '' : '. For an old scan, choose it again with “Old, grainy scans”') : '') + (b.bad.length ? `. Original is damaged, ${b.bad.length} item${b.bad.length > 1 ? 's' : ''} missing: ${b.bad.join(', ')}` : '') + (b.odd ? `. ${b.odd} unreadable image${b.odd > 1 ? 's' : ''} kept as is` : '')
   : 'Waiting';
 const ratio = b => b.now ? Math.min(1, b.now / b.size) : 1;
 function tick(b) {

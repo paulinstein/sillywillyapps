@@ -45,20 +45,40 @@ async function open(buf) {
 
 // Safari shows WebP but can't make it, so there a bundled encoder does the work.
 let native;
-async function toWebp(c, g, quality) {
+async function toWebp(c, g, quality, soft) {
   if (native === undefined) {
     const t = new OffscreenCanvas(1, 1); t.getContext('2d'); // without a context, exporting always fails
     native = (await t.convertToBlob({ type: 'image/webp' })).type === 'image/webp';
   }
+  if (soft) {
+    const image = soften(g.getImageData(0, 0, c.width, c.height));
+    if (!native) return encode({ image, quality });
+    g.putImageData(image, 0, 0);
+  }
   if (native) return (await c.convertToBlob({ type: 'image/webp', quality: quality / 100 })).arrayBuffer();
   return encode({ image: g.getImageData(0, 0, c.width, c.height), quality });
 }
-function encode({ image, quality }) {
+// A very light blur (radius 0.6) that calms paper grain and printing dots but keeps ink lines.
+// Done by hand because Safari has no canvas filters.
+function soften(image) {
+  const { data: d, width: w, height: h } = image, row = w * 4, t = new Uint8ClampedArray(d.length);
+  for (let y = 0; y < h; y++) for (let x = 0, i = y * row; x < w; x++) {
+    const l = x ? 4 : 0, r = x < w - 1 ? 4 : 0;
+    for (const end = i + 4; i < end; i++) t[i] = d[i] * .666 + (d[i - l] + d[i + r]) * .167;
+  }
+  for (let y = 0, i = 0; y < h; y++) {
+    const u = y ? row : 0, v = y < h - 1 ? row : 0;
+    for (const end = i + row; i < end; i++) d[i] = t[i] * .666 + (t[i - u] + t[i + v]) * .167;
+  }
+  return image;
+}
+async function encode({ image, quality, soft }) {
+  if (soft) soften(image);
   if (!self.Webp) importScripts('webp-lib.js');
   return Webp.encode(image, quality);
 }
 
-async function page({ name, data, quality, maxH, maxArea }) {
+async function page({ name, data, quality, maxH, maxArea, soft }) {
   if (/\.gif$/i.test(name)) return { data, ext: null, why: 'gif' };
   let bmp;
   try { bmp = await createImageBitmap(new Blob([data])); }
@@ -71,7 +91,7 @@ async function page({ name, data, quality, maxH, maxArea }) {
   g.imageSmoothingQuality = 'high';
   g.drawImage(bmp, 0, 0, w, h);
   bmp.close();
-  const webp = await toWebp(c, g, quality);
+  const webp = await toWebp(c, g, quality, soft);
   c.width = c.height = 0; // Safari holds on to canvas memory until told otherwise
   if (webp.byteLength >= data.byteLength) return { data, ext: null, why: 'smaller' };
   const check = await createImageBitmap(new Blob([webp], { type: 'image/webp' }));
