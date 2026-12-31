@@ -45,12 +45,12 @@ test('no double-escaped text', () => {
 test('Comic Squeezer pages', () => {
   const page = readPage('comic-squeezer/');
   assert.match(page, /support@sillywillyapps\.com/);
-  assert.match(readPage('comic-squeezer/privacy/'), /never leave your computer/);
+  assert.match(readPage('comic-squeezer/privacy/'), /never leave your device/);
   assert.match(readPage('privacy/'), /href="\/comic-squeezer\/privacy\/"/);
   const apps = readPage('apps/');
   assert.match(apps, /href="\/comic-squeezer\/"/);
   assert.match(apps, /works in your browser/);
-  for (const f of ['app', 'worker', 'folder-access', 'archive-lib', 'pdf', 'pdf.worker']) {
+  for (const f of ['app', 'worker', 'folder-access', 'archive-lib', 'pdf', 'pdf.worker', 'webp-lib']) {
     assert.ok(exists(`comic-squeezer/${f}.js`), `${f}.js missing`);
   }
   // app.js looks these up by id, so the page has to have every one of them.
